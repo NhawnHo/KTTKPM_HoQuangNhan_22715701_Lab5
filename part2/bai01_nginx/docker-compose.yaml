@@ -1,0 +1,12 @@
+version: '3.8'
+
+services:
+  nginx:
+    image: nginx:latest
+    ports:
+      - "8080:80"
+# cd part2/bai1_nginx
+# docker-compose up -d
+# # Kiểm tra: mở browser http://localhost:8080
+# # Hoặc dùng curl: curl http://localhost:8080
+# docker-compose down

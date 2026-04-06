@@ -1,0 +1,23 @@
+version: '3.8'
+
+services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_USER: user
+      MYSQL_PASSWORD: password
+      MYSQL_DATABASE: mydb
+      MYSQL_ROOT_PASSWORD: rootpassword
+    ports:
+      - "3306:3306"
+    
+# docker exec -it bai02_mysql-mysql-1 mysql -uuser -ppassword mydb -e "SHOW TABLES;"
+# docker exec -it bai02_mysql-mysql-1 mysql -uuser -ppassword mydb -e "
+# CREATE TABLE users (
+#   id INT AUTO_INCREMENT PRIMARY KEY,
+#   name VARCHAR(100),
+#   email VARCHAR(100)
+# );
+# "
+
+# docker exec -it bai02_mysql-mysql-1 mysql -uuser -ppassword mydb -e "SELECT * FROM users;"
