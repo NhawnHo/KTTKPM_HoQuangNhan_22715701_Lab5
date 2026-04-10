@@ -1,0 +1,99 @@
+services:
+  # Redis với giới hạn tài nguyên
+  redis:
+    image: redis:alpine
+    container_name: redis_limited
+    ports:
+      - "6379:6379"
+    
+    # Cách 1: Giới hạn CPU và RAM (cách cũ - vẫn hoạt động)
+    cpus: '0.5'           # Giới hạn 50% CPU (tối đa 0.5 core)
+    mem_limit: 256m       # Giới hạn RAM tối đa 256MB
+    mem_reservation: 128m # Dự trữ RAM 128MB
+    
+    # Cách 2: Dùng deploy (cho Docker Swarm mode)
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+        reservations:
+          cpus: '0.25'
+          memory: 128M
+    
+    # Cấu hình Redis để giới hạn memory
+    command: redis-server --appendonly yes --maxmemory 200mb --maxmemory-policy allkeys-lru
+    
+    restart: unless-stopped
+    
+    # Health check
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Container test để benchmark
+  redis-benchmark:
+    image: redis:alpine
+    container_name: redis_benchmark
+    command: >
+      sh -c "
+      echo 'Waiting for Redis...' &&
+      sleep 10 &&
+      echo 'Running benchmark...' &&
+      redis-benchmark -h redis_limited -p 6379 -n 10000 -c 50 -q &&
+      echo 'Benchmark completed!'
+      "
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: "no"
+
+  # Monitor resource usage
+  monitor:
+    image: alpine:latest
+    container_name: resource_monitor
+    command: >
+      sh -c "
+      apk add --no-cache docker-cli curl &&
+      echo 'Monitoring Redis resource usage...' &&
+      while true; do
+        clear;
+        echo '=== Redis Resource Usage ===';
+        echo 'Time: '$(date);
+        echo '';
+        docker stats redis_limited --no-stream --format 'table {{.Container}}\t{{.CPUPerc}}\t{{.MemUsage}}\t{{.MemPerc}}';
+        echo '';
+        echo 'Redis Memory Info:';
+        redis-cli -h redis_limited INFO memory | grep -E 'used_memory_human|maxmemory_human|mem_fragmentation_ratio';
+        sleep 5;
+      done
+      "
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Container test memory limit
+  memory_test:
+    image: redis:alpine
+    container_name: memory_tester
+    command: >
+      sh -c "
+      echo 'Testing memory limit...' &&
+      for i in 1 2 3 4 5; do
+        echo 'Iteration $i: Writing 50MB data...';
+        for j in {1..50000}; do
+          redis-cli -h redis_limited set key_${i}_${j} \"$(head /dev/urandom | tr -dc A-Za-z0-9 | head -c 1000)\" 2>/dev/null;
+        done;
+        echo '  Data written. Checking memory...';
+        redis-cli -h redis_limited INFO memory | grep used_memory_human;
+        sleep 2;
+      done;
+      echo 'Memory test completed!'
+      "
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: "no"
