@@ -1,0 +1,93 @@
+services:
+  # Container 1: Web server
+  web:
+    image: nginx:alpine
+    container_name: web_server
+    networks:
+      - private_network
+    ports:
+      - "8086:80"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Container 2: Redis cache
+  redis:
+    image: redis:alpine
+    container_name: redis_cache
+    networks:
+      - private_network
+    command: redis-server --appendonly yes
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Container 3: Client app để test kết nối
+  client:
+    image: alpine:latest
+    container_name: test_client
+    networks:
+      - private_network
+    command: >
+      sh -c "
+      apk add --no-cache curl redis curl bash &&
+      echo '=== Testing Network Connectivity ===' &&
+      echo '1. Testing connection to web server...' &&
+      curl -I web:80 &&
+      echo '' &&
+      echo '2. Testing connection to redis...' &&
+      redis-cli -h redis ping &&
+      echo '' &&
+      echo '3. Testing DNS resolution...' &&
+      nslookup web &&
+      nslookup redis &&
+      echo '' &&
+      echo '=== All tests passed! ===' &&
+      tail -f /dev/null
+      "
+    depends_on:
+      - web
+      - redis
+    restart: unless-stopped
+
+  # Container 4: Database (thêm ví dụ)
+  postgres:
+    image: postgres:15-alpine
+    container_name: postgres_db
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: mydb
+    networks:
+      - private_network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U user"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Container 5: Adminer để quản lý database
+  adminer:
+    image: adminer:latest
+    container_name: adminer_ui
+    networks:
+      - private_network
+    ports:
+      - "8087:8080"
+    environment:
+      ADMINER_DEFAULT_SERVER: postgres
+    depends_on:
+      - postgres
+    restart: unless-stopped
+
+networks:
+  private_network:
+    driver: bridge
+    name: my_custom_network
